@@ -1,0 +1,9 @@
+mode,h,boards,median_ms,ok,reps
+leaf_range,4,1,16.289,true,3
+leaf_range,4,2,10.923,true,3
+leaf_range,6,1,49.103,true,3
+leaf_range,6,2,27.471,true,3
+leaf_range,8,1,182.815,true,3
+leaf_range,8,2,94.564,true,3
+leaf_range,10,1,711.393,true,3
+leaf_range,10,2,366.683,true,3

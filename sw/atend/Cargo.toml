@@ -1,0 +1,14 @@
+[package]
+name = "atend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.59"
+
+[dependencies]
+sha3 = "=0.10.6"
+serde_json = "=1.0.96"
+serde = "=1.0.160"
+libc = "=0.2.147"
+
+[profile.release]
+opt-level = 3

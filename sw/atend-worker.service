@@ -1,0 +1,20 @@
+[Unit]
+Description=ATEN Rust worker (intents -> /dev/mem ring)
+After=network-online.target
+Conflicts=ring-service.service khonsu-service.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/xilinx/atend
+# alloc_hold.py loads the bitstream + holds CMA buffers; worker maps them.
+ExecStartPre=/bin/bash -lc 'cd /home/xilinx/atend && (/usr/local/share/pynq-venv/bin/python3 alloc_hold.py > alloc.log 2>&1 &) ; for i in $(seq 1 40); do test -s addrs.json && grep -q buffers alloc.log && exit 0; sleep 0.5; done; exit 1'
+ExecStart=/home/xilinx/atend/atend/target/release/atend worker --listen 0.0.0.0:9201 --ring devmem:/home/xilinx/atend/addrs.json
+ExecStopPost=/usr/bin/pkill -f alloc_hold.py
+Restart=on-failure
+RestartSec=3
+StandardOutput=append:/var/log/atend-worker.log
+StandardError=append:/var/log/atend-worker.log
+
+[Install]
+WantedBy=multi-user.target

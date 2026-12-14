@@ -1,0 +1,33 @@
+\begin{abstract}
+An FPGA that hashes in microseconds can still take a second to sign. On our
+published two-node accelerator, the cryptographic fabric accounts for under
+$0.1\%$ of end-to-end latency; orchestration dominates the remainder. ATEN is
+a runtime and interface architecture for the stateful families LMS and XMSS
+and stateless SLH-DSA. Its four-lane SHAKE-256 accelerator, at $333$\,MHz on
+Zynq UltraScale+ ZU3EG nodes, is carried over unmodified: every result comes
+from repairing the layers above it.
+
+The first repair is a descriptor ring. Instead of programming and
+synchronizing the data path per batch, the host writes descriptors that a
+fabric fetcher reads, dispatches and retires, cutting per-batch interface cost
+from $1.44$\,ms to $10\,\mu$s. The second is a partitioning rule: distribution
+granularity, not compute, sets the gap to the fabric bound, so work is divided
+where intermediate state stops crossing the interconnect. Changing only where
+work is divided reduces two-node key generation from $1.26$\,s to $28$\,ms.
+Rotation completes with a $4\,\mu$s service gap, and once a tree enters the
+exhausted typestate the API makes further signing unrepresentable at compile
+time.
+
+Two nodes sustain $661$ LMS signatures per second ($\omega{=}2$, $h{=}6$), scaling at $1.98\times$ at $36$ signatures per joule; activity-flat node power makes
+additional nodes a deadline lever, not an efficiency lever, at the measured
+operating points. Every single-tree LMS and XMSS standard parameter set, and
+the six SHAKE-based FIPS 205 SLH-DSA parameter-set structures, are checked in
+hardware against a software model, signing and verification, across $348$
+cells.
+\end{abstract}
+
+\begin{IEEEkeywords}
+post-quantum cryptography, hash-based signatures, LMS, XMSS, SLH-DSA,
+FPGA acceleration, descriptor ring, runtime orchestration, workload
+partitioning, tree rotation, energy accounting
+\end{IEEEkeywords}

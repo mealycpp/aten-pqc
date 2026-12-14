@@ -1,0 +1,11 @@
+scheme,w,h,op,fabric_ms,software_ms,speedup,worker
+lms,1,10,sign,9.796,1.624,0.17,aup1
+lms,1,10,verify,6.535,4.942,0.76,aup1
+lms,2,10,sign,6.101,1.352,0.22,aup1
+lms,2,10,verify,4.339,4.140,0.95,aup1
+lms,4,10,sign,4.542,2.271,0.50,aup1
+lms,4,10,verify,3.002,6.844,2.28,aup1
+lms,8,10,sign,3.790,16.035,4.23,aup1
+lms,8,10,verify,3.446,51.864,15.05,aup1
+lms,4,20,sign,4.457,2.289,0.51,aup1
+lms,4,20,verify,2.632,6.990,2.66,aup1

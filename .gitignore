@@ -1,0 +1,6 @@
+target/
+*.log
+__pycache__/
+aten_campaign_*/
+!results/aten_campaign_20260915T232450Z/
+.Xil/
