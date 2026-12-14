@@ -9,7 +9,7 @@ each node that owns the node's ring, and the fabric that runs it.
 |---|---|
 | Ring fetcher (`hw/fetcher`) | HLS kernel. Reads descriptors from DDR over HPC0, programs and confirms the lanes, starts them, streams payloads, writes results. 333 MHz. |
 | Distributor (`hw/lanes/axis_distributor_4lane_rtl.v`) | Splits the concatenated payload stream across the four lane slots by the per-slot mode. |
-| Four SHAKE-256 lanes (`hw/lanes/shake256_lane.cpp`) | Each runs one job: CHAIN (iterate SHAKE-256 `depth` times on 32 bytes) or MERGE_CHAIN (hash 64 bytes, then iterate). Lanes run in lockstep. |
+| Four SHAKE-256 lanes (`hw/lanes/shake_chain_axis.cpp`) | Each runs one job: CHAIN (iterate SHAKE-256 `depth` times on 32 bytes) or MERGE_CHAIN (hash 64 bytes, then iterate). Lanes run in lockstep. |
 | Collector (`hw/lanes/axis_collector_4lane.cpp`) | Gathers the four 32-byte results into one 128-byte packet back to the fetcher. |
 
 The lanes, distributor and collector are carried over from the earlier
