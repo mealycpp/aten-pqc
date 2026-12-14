@@ -50,30 +50,97 @@ time. Rotation hands signing to a successor tree with a 4 µs service gap.
 ## Architecture
 
 <p align="center">
-  <img src="docs/img/arch.png" width="100%" alt="Orchestrator on the left places work across two identical nodes. On each node the ARM host runs the Rust worker, writes descriptors into a ring in DDR and rings one doorbell per batch. In the programmable logic at 333 MHz the ring fetcher programs, confirms, starts and streams four SHAKE-256 lanes through a distributor and collector.">
+  <img src="docs/img/anim/aten_overview.gif" width="100%" alt="ATEN on one node: the orchestrator places work; the Rust host daemon prepares descriptors; the descriptor ring in DDR; the ring fetcher in programmable logic drives the distributor, four SHAKE-256 lanes and the collector. Inherited hardware in blue, host software in red, new in ATEN in gold.">
 </p>
 
-The orchestrator applies the placement rule once per operation type, never
-per request, and sends nodes operation-level intents (operation,
-parameters, leaf range) instead of serialized accelerator jobs. Each node's
-Rust daemon owns its ring, groups jobs of similar depth into batches of
-four, and keeps per-chain secret derivation inside the fabric so the host
-never materializes a derived secret.
+ATEN keeps the four-lane SHAKE-256 kernel exactly as it was and adds three
+mechanisms above it: a descriptor ring with a fetcher in the fabric, a
+partitioning rule that decides where work is divided, and a typestate that
+governs tree rotation.
 
-The fetcher is single-shot, one batch in flight, so the ring's depth serves
-descriptor preparation rather than pipelining. Its dispatch has three
-phases: program the distributor and every lane, confirm each register by
-value read-back, then start. AXI read and write channels are independent and
-the four lanes sit on interconnect branches of different depth, so a start
-issued after a fixed delay could overtake a register write on the deepest
-branch. A read that returns the programmed value cannot. A read-back that
-fails to confirm aborts the batch with an error code instead of starting a
-lane.
+### The ring: one doorbell per batch
 
-The ring costs little fabric: the full build uses 52.6K LUTs, 69.5K
-flip-flops and 41 BRAMs on the ZU3EG and closes timing at 333 MHz with
-positive slack. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+<p align="center">
+  <img src="docs/img/anim/dma_vs_ring.gif" width="100%" alt="Sequence diagrams. Prior DMA path: the host programs lane and distributor registers, configures the DMA, waits and drains results, 1.44 ms per batch. ATEN descriptor path: the host writes descriptors for the whole wave and one doorbell; the fetcher fetches, programs, confirms, streams and retires, 10 µs per batch.">
+</p>
+
+On the earlier DMA path the host programmed every lane and the distributor,
+launched the transfer, polled and drained, for every batch. With the ring the
+host writes the whole wave of descriptors once and rings one doorbell; the
+fetcher in the fabric does the rest.
+
+<p align="center">
+  <img src="docs/img/anim/descriptor.gif" width="100%" alt="The 64-byte descriptor: seq, mode, depth, in_off, in_len, out_off and reserved fields, with the ring in DDR filled by the host and drained by the fetcher four at a time, beside the payload and result buffers.">
+</p>
+
+One 64-byte record names one hardware job: its mode (chain or merge-chain),
+its iteration depth, where its input sits and where its 32-byte result must
+land. The host fills the ring in parallel across cores; the fetcher drains it
+over HPC0, four records per batch. Field-level detail is in
 [docs/DESCRIPTOR_ABI.md](docs/DESCRIPTOR_ABI.md).
+
+<p align="center">
+  <img src="docs/img/anim/fetcher_states.gif" width="100%" alt="Fetcher state machine: idle, fetch, program, confirm by read-back, execute, retire, with an abort path to an error code when read-back attempts are exceeded.">
+</p>
+
+The fetcher confirms every register before it starts a lane. AXI read and
+write channels are independent and the four lanes sit on interconnect
+branches of different depth, so a start issued after a fixed delay could
+overtake a register write. A read that returns the programmed value cannot.
+If read-back fails to confirm, the batch aborts with an error code instead of
+starting a lane. The fetcher is single-shot, one batch in flight, and it is
+cheap: the complete build, ring included, uses 52.6K LUTs, 69.5K flip-flops
+and 41 BRAMs and closes at 333 MHz.
+
+### The partitioning rule: divide where state stops crossing
+
+<p align="center">
+  <img src="docs/img/anim/two_cuts.gif" width="100%" alt="The same LMS key-generation graph cut two ways: level-granular, exposing 17,022 edges across nodes, and leaf-range, exposing only 64 leaf values.">
+</p>
+
+The same key-generation graph can be cut by dependency level, which sends
+17,022 intermediate values across the interconnect, or by leaf range, which
+sends 64. Nothing in the fabric changes, and two-node key generation goes
+from 1.26 s to 27.5 ms.
+
+<p align="center">
+  <img src="docs/img/anim/placement_rule.gif" width="100%" alt="A balance: work moved off the node against the cost of crossing. Signatures are never split, key generation is split at leaves, a tree is the unit of rotation.">
+</p>
+
+Work moves to another node only when the work it removes outweighs the cost
+of moving it. A signature is never split, key generation is split at leaves,
+and a tree is the unit of rotation. The decision is made once per operation
+type, never per request. See [docs/PLACEMENT.md](docs/PLACEMENT.md).
+
+### Rotation and the typestate
+
+<p align="center">
+  <img src="docs/img/anim/rotation.gif" width="100%" alt="Timeline of adaptive tree rotation: the active tree keeps signing while its successor is built on the other node and becomes ready; at the last leaf, promotion swaps them with a 4 µs gap.">
+</p>
+
+<p align="center">
+  <img src="docs/img/anim/typestate.gif" width="100%" alt="Tree lifecycle: building, ready, active, exhausted. Sign loops on active; no lifecycle operation accepts exhausted.">
+</p>
+
+A successor tree is built on the other node before the active one runs out,
+so the service never waits for a build: promotion is a pointer swap with a
+4 µs gap. The lifecycle lives in the Rust type system, so once a tree is
+exhausted, signing with it does not compile.
+
+### The platform
+
+<p align="center">
+  <img src="docs/img/anim/platform.gif" width="100%" alt="Two Zynq UltraScale+ ZU3EG nodes, each with a Cortex-A53 host and four SHAKE-256 lanes at 333 MHz, driven by a ClusterHAT orchestrator over operation-level intents.">
+</p>
+
+Two AUP-ZU3 boards, each a Zynq UltraScale+ ZU3EG with four lanes at 333 MHz,
+driven by an orchestrator that sends operation-level intents rather than
+serialized accelerator jobs. One campaign command runs every measurement
+below, each result checked against a software model.
+
+<p align="center">
+  <img src="docs/img/arch.png" width="100%" alt="One node in detail: the ARM host writes descriptors into a ring in DDR and rings one doorbell per batch; in the programmable logic at 333 MHz the ring fetcher programs, confirms, starts and streams four SHAKE-256 lanes through a distributor and collector.">
+</p>
 
 ## Results
 
